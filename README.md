@@ -1,15 +1,19 @@
 # The Upcycled Cloud: Reproducibility Data & Code Repository
 
-Accompanying dataset, telemetry logs, benchmark execution scripts, and model manifest for the research paper:
+Accompanying dataset, telemetry logs, benchmark execution scripts, supplemental material ([`supplemental.pdf`](./supplemental.pdf) / [`supplemental.tex`](./supplemental.tex)), and model manifest for the research paper:
 
 > **The Upcycled Cloud: Evaluating Legacy and Budget ARM Devices for Energy-Constrained Edge LLM Inference**  
 > Aryan Chandna (Evergreen Valley High School)
 
 ---
 
-## 1. Data and Code Availability Statement
+## 1. Data, Code, and Supplemental Material Availability
 
-This repository contains the benchmark execution scripts, 1 Hz hardware battery and USB power telemetry (`.xlsx` / `.csv`), evaluation prompt datasets, raw `llama.cpp` terminal inference transcripts (`screenlog.0`, `screenlog.1`, `output`, `command`), and post-processing analysis scripts used in the study.
+This repository contains the benchmark execution scripts, 1 Hz hardware battery and USB power telemetry (`.xlsx` / `.csv`), evaluation prompt datasets, raw `llama.cpp` terminal inference transcripts (`screenlog.0`, `screenlog.1`, `output`, `command`), post-processing analysis scripts, and the standalone **Supplemental Material** ([`supplemental.pdf`](./supplemental.pdf) | [`supplemental.tex`](./supplemental.tex)) accompanying the manuscript:
+
+* **Section S-I (`Tables S-I–S-III`):** Full per-device `/proc/cpuinfo` ARM feature flags, post-inference ELF core-dump (`ET_CORE`) runtime kernel dispatch verification (`sdot` instruction counts, `CPU_REPACK` vs. `Host` memory layout), and raw telemetry unit-to-SI conversion factors.
+* **Section S-II:** Detailed per-device power-measurement pathway audit (PMIC/fuel-gauge drivers, TC66 USB meter boundary), sampling-drift correction, quadrature sensitivity, and idle-baseline uncertainty propagation.
+* **Section S-III (`Tables S-IV–S-XII`):** Failure-category definitions, representative single-domain rubric quality audits, and complete Trial 1 / Trial 2 ($n=2$ for 3B models; $n=1$ for auxiliary scales) SAMSum, AlpacaEval, and SQuAD 2.0 telemetry tables.
 
 In accordance with upstream model licensing restrictions and repository storage constraints, multi-gigabyte `.gguf` model weights are not redistributed directly in this repository. Instead, **Section 2** and **Section 3** below provide the complete model manifest—including exact `.gguf` filenames as logged by `llama-cli`, upstream base model identifiers, Hugging Face GGUF repositories, direct download URLs, quantization specifications, file sizes, and Git LFS `SHA-256` checksums—required to reproduce every experiment 1:1.
 
@@ -186,6 +190,9 @@ All benchmarks were executed inside Termux (`aarch64-linux-android`) using `llam
 ```text
 Repository/
 ├── README.md                          # Master model manifest, SHA-256 hashes, and reproducibility guide
+├── LICENSE                            # Repository license
+├── supplemental.pdf                   # Compiled standalone Supplemental Material (Sections S-I–S-III, Tables S-I–S-XII)
+├── supplemental.tex                   # LaTeX source for the Supplemental Material
 ├── Scripts/                           # Benchmark runners, telemetry logger, datasets, and analysis scripts
 │   ├── eco-logger.sh
 │   ├── mega.csv

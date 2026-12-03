@@ -1,0 +1,1107 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{url}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{placeins}
+
+% Prefix supplemental numbering with "S-"
+\renewcommand{\thesection}{S-\Roman{section}}
+\renewcommand{\thesubsection}{\thesection.\Alph{subsection}}
+\renewcommand{\thetable}{S-\Roman{table}}
+\renewcommand{\theequation}{S-\arabic{equation}}
+
+\begin{document}
+
+\title{Supplemental Material for ``The Upcycled Cloud: Evaluating Legacy and Budget ARM Devices for Energy-Constrained Edge LLM Inference''}
+
+\author{\IEEEauthorblockN{Aryan Chandna}
+\IEEEauthorblockA{\textit{Student} \\
+\textit{Evergreen Valley High School}\\
+San Jose, United States \\
+ORCID: 0009-0005-0236-6799 \\
+aryanchandna@gmail.com}
+}
+
+\maketitle
+
+\noindent\textit{Overview:} This supplemental document accompanies the manuscript \emph{The Upcycled Cloud: Evaluating Legacy and Budget ARM Devices for Energy-Constrained Edge LLM Inference} (reproducibility repository: \url{https://github.com/winexe0/upcycled-cloud}). It provides (i)~complete hardware feature flags, ELF core-dump verification, and telemetry unit-conversion tables (Section~\ref{sec:hw_verification}), (ii)~the detailed per-device power-measurement pathway and uncertainty audit (Section~\ref{sec:uncertainty_detail}), and (iii)~representative qualitative rubric audits and full multi-trial ($n=2$) telemetry across all evaluated devices, models, benchmarks, and execution protocols (Section~\ref{sec:extended_telemetry}).
+
+\section{Hardware, Kernel, and Telemetry Configuration}
+\label{sec:hw_verification}
+
+Tables~\ref{tab:cpu_toolchain}--\ref{tab:telemetry-unit-conversion} document the full per-device ARM CPU feature flags reported via \texttt{/proc/cpuinfo}, the post-inference ELF core-dump (\texttt{ET\_CORE}) runtime kernel dispatch verification, and the raw kernel telemetry units and SI conversion factors applied across the smartphone corpus.
+
+\begin{table*}[t]
+\centering
+\caption{CPU Feature Flags and Android Toolchain Configuration}
+\label{tab:cpu_toolchain}
+\small
+\setlength{\tabcolsep}{4pt}
+
+\begin{tabularx}{\textwidth}{@{}
+    p{0.18\textwidth}
+    X
+    p{0.24\textwidth}
+@{}}
+\toprule
+Device & CPU Features & Compiler / Linker \\
+\midrule
+
+OnePlus 7T &
+ASIMD, AES, SHA1/2, CRC32, Atomics, ASIMDHP,
+ASIMDRDM, ASIMDDP, LRCPC, DCPOP &
+Android Clang 21.0.0 / LLD 21.0.0 \\
+
+Google Pixel 4a &
+ASIMD, AES, SHA1/2, CRC32, Atomics, ASIMDHP,
+ASIMDRDM, ASIMDDP, LRCPC, DCPOP &
+Android Clang 20.0.0 / LLD 20.0.0 \\
+
+LG G7 ThinQ &
+ASIMD, AES, SHA1/2, CRC32, Atomics, ASIMDHP &
+Android Clang 19.0.1 \\
+
+Moto G Play (2024) &
+ASIMD, AES, SHA1/2, CRC32, CPUID &
+Android Clang 14.0.7 / LLD 14.0.7 \\
+
+Samsung Galaxy S8 &
+ASIMD, AES, SHA1/2, CRC32 &
+Android Clang 12.0.5 \\
+
+onn. 4K Plus Streaming &
+AES, SHA1/2, CRC32, HALF, THUMB, FASTMULT, VFP, EDSP, NEON, VFPV3, TLS, VFPV4, IDIVA, IDIVT, LPAE &
+Android Clang 17.0.2 / LLD 17.0.2 \\
+\bottomrule
+\end{tabularx}
+
+\vspace{2pt}
+
+\parbox{\textwidth}{%
+\footnotesize
+\textit{Note:} CPU feature flags are derived from the \texttt{Features}
+field reported by \texttt{/proc/cpuinfo}. Feature names are preserved as reported by the tested runtime
+environment. Compiler and linker versions for kernel compilation
+are taken from the kernel build strings reported by \texttt{/proc/version}.
+Feature names are abbreviated using the ARM architecture naming convention. The onn. 4K Plus Streaming reported an ARM32 feature set
+under its stock 32-bit userspace; consequently, an AArch64
+\texttt{asimddp} feature was not exposed to the tested inference
+environment. Although the underlying S905X5M platform supports
+dot-product-capable ARM instructions, the tested stock software
+configuration did not provide an accessible AArch64 dot-product
+execution path.
+}
+\end{table*}
+
+\begin{table*}[htbp]
+\caption{Post-Inference ELF Core-Dump (\texttt{ET\_CORE}) Verification of Runtime Kernel Dispatch (Llama-3.2-3B-Instruct \texttt{Q4\_K\_M}) (\texttt{Q4\_0} for Tier 3). All tests executed using runtime binary \texttt{libllama.so.0.0.8265}.}
+\label{tab:coredump_verification}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{l l c c c c >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Device} & \textbf{SoC / Arch} & \textbf{\texttt{AT\_HWCAP}} & \textbf{\texttt{fp16\_va}} & \textbf{\texttt{dotprod}} & \textbf{\texttt{.text} \texttt{sdot}} & \textbf{Verified Memory Layout \& Active MatMul Kernel Path} \\
+\midrule
+OnePlus 7T & SD 855+ (v8.2-A) & \texttt{0x119fff} & \texttt{1} & \texttt{1} & 1,028 & \texttt{CPU\_REPACK} ($1,917\text{ MiB}$); \texttt{ggml\_gemm/}\allowbreak\texttt{gemv\_q4\_K/}\allowbreak\texttt{q6\_K\_8x4\_q8\_K} (\texttt{sdot}) \\
+Pixel 4a & SD 730G (v8.2-A) & \texttt{0x119fff} & \texttt{1} & \texttt{1} & 1,028 & \texttt{CPU\_REPACK} ($1,917\text{ MiB}$); \texttt{ggml\_gemm/}\allowbreak\texttt{gemv\_q4\_K/}\allowbreak\texttt{q6\_K\_8x4\_q8\_K} (\texttt{sdot}) \\
+LG G7 ThinQ & SD 845 (v8.2-A*) & \texttt{0x0007ff} & \texttt{1} & \texttt{0} & 0 & \texttt{Host} ($1,825\text{ MiB}$, $0\text{ MiB}$ repack); \texttt{ggml\_vec\_dot\_}\allowbreak\texttt{q4\_0/}\allowbreak\texttt{q6\_K\_q8\_K} (\texttt{smull}/\texttt{saddlp}) \\
+Moto G Play '24 & SD 680 (v8.0-A) & \texttt{0x0008ff} & \texttt{0} & \texttt{0} & 0 & \texttt{Host} ($1,825\text{ MiB}$, $0\text{ MiB}$ repack); \texttt{ggml\_vec\_dot\_}\allowbreak\texttt{q4\_0/}\allowbreak\texttt{q6\_K\_q8\_K} (\texttt{smull}/\texttt{saddlp}) \\
+Galaxy S8 & Exynos 8895 (v8.0-A) & \texttt{0x0000ff} & \texttt{0} & \texttt{0} & 0 & \texttt{Host} ($1,825\text{ MiB}$, $0\text{ MiB}$ repack); \texttt{ggml\_vec\_dot\_}\allowbreak\texttt{q4\_0/}\allowbreak\texttt{q6\_K\_q8\_K} (\texttt{smull}/\texttt{saddlp}) \\
+\bottomrule
+\multicolumn{7}{>{\raggedright\arraybackslash}p{\dimexpr\linewidth-2\tabcolsep\relax}}{\textit{*Note: Kryo 385 (SD 845) implements baseline ARMv8.2-A \texttt{FEAT\_FP16} (\texttt{HWCAP\_ASIMDHP = 0x400}) and \texttt{FEAT\_LSE} (\texttt{0x100}) but omits optional \texttt{FEAT\_DotProd} (\texttt{0x100000}).}}
+\end{tabularx}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Raw Telemetry Units and SI Conversion Factors}
+\label{tab:telemetry-unit-conversion}
+\footnotesize
+\begin{tabular}{l l l l}
+\toprule
+\textbf{Device} &
+\textbf{Voltage Unit} &
+\textbf{Current Unit} &
+\textbf{SI Conversion} \\
+\midrule
+OnePlus 7T & $\mu$V & mA &
+$I_{\mathrm{A}}=I_{\mathrm{mA}}\times10^{-3}$ \\
+Pixel 4a & $\mu$V & $\mu$A &
+$I_{\mathrm{A}}=I_{\mu\mathrm{A}}\times10^{-6}$ \\
+LG G7 ThinQ & $\mu$V & $\mu$A &
+$I_{\mathrm{A}}=I_{\mu\mathrm{A}}\times10^{-6}$ \\
+Galaxy S8 & $\mu$V & mA or $\mu$A$^{*}$ &
+Per-log normalization to A \\
+Moto G Play (2024) & $\mu$V & $\mu$A &
+$I_{\mathrm{A}}=I_{\mu\mathrm{A}}\times10^{-6}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\begin{minipage}{\columnwidth}
+\scriptsize
+$^{*}$ Galaxy S8 logs used mA in 40 of 49 Trial 1 files and
+$\mu$A (via \texttt{batt\_current\_ua\_now}) in the 9 CPU-fixed reruns and all 27 Trial 2 runs. Each log
+must be normalized independently before power calculation.
+Voltage conversion must likewise be verified against the
+raw log representation.
+\end{minipage}
+\end{table*}
+\FloatBarrier
+
+\section{Detailed Measurement Pathway and Uncertainty Analysis}
+\label{sec:uncertainty_detail}
+
+\subsection{Measurement Boundaries and Hardware Heterogeneity}
+Smartphone telemetry was collected on battery power downstream of the inactive
+charger path and upstream of each phone's internal buck/LDO PMIC rails
+(3.54--4.45\,V terminal voltage). In contrast, the unrooted, batteryless onn.\
+4K Plus Streaming node (Walmart \texttt{100149582} / \texttt{CS116K4O}, Amlogic
+S905X5M, running AOSP GKI \texttt{5.15.196} tag
+\texttt{android14-5.15-2026-01\_r1}~\cite{aosp_gki_515,aosp_batteryless,edn_onn})
+lacks an internal battery fuel gauge and was instrumented externally on its
+5\,V USB-C supply rail via an RD Tech TC66 meter polled over micro-USB via
+\texttt{tc66c-toolkit}. Manufacturer documentation specifies 0.1\,mV /
+10\,\textmu{}A display resolution, $\pm(0.05\% + 20\text{ digits})$ voltage
+accuracy, $\pm(0.1\% + 30\text{ digits})$ current accuracy at 23\,$^\circ$C,
+and a 2\,Hz refresh rate~\cite{tc66manual}. Independent testbench
+characterizations identify an internal TI INA226 16-bit $\Delta\Sigma$ ADC
+across a 15\,m$\Omega$ shunt ($\approx$0.1\,$\Omega$ total pass-through
+resistance including USB-C connectors, without four-wire Kelvin sensing) and
+$\approx$25\,mA meter self-consumption when powered from the measured bus
+(\texttt{PWR=ON}, versus $<0.1$\,mA at 5\,V when externally powered via
+micro-USB with \texttt{PWR=OFF})~\cite{hkj_tc66,sigrok_tc66}. The TC66 reading
+therefore includes all internal DC--DC conversion losses of the TV box; while
+session-level idle subtraction removes any constant meter self-draw offset, the
+exact schematic tap point of \texttt{PWR=ON} relative to the shunt is not
+publicly documented and unverified load-dependent bias cannot be excluded.
+Because the measurement boundaries, supply voltages, and sensing front-ends
+differ, comparisons between smartphone battery telemetry and ONN USB input
+energy characterize device-level energy under distinct boundaries rather than
+matched SoC rail power.
+
+Across the five smartphones, audit of the telemetry logs (314 Trial 1 logs plus 135 Trial 2 3B logs; 449 phone logs total)
+and platform kernel repositories identified five distinct sensing pathways
+(noting that exact tested custom/LineageOS kernel commits could not all be
+verified line-by-line against public repositories):
+\begin{enumerate}
+\item \textbf{OnePlus 7T (\texttt{hotdogb}, SM8150-AC):} Battery telemetry is
+exposed through the OnePlus/LineageOS \texttt{drivers/power/oplus/} charging
+stack (\texttt{oplus\_charger.c} / \texttt{oplus\_battery\_msm8150Q.c} on
+\texttt{4.14.356-openela-rc1}~\cite{oneplus_sm8150,lineage_sm8150}). While
+Oplus SM8150 trees use a \texttt{bq27541}-named gauge interface and logs show
+positive current in mA (1\,mV / 1\,mA quantization, 1.1\% identical consecutive
+$(V,I)$ pairs), public OEM documentation does not confirm whether
+\texttt{hotdogb} populates a TI \texttt{bq27541} (1\,s integrating $\Delta\Sigma$
+coulomb-counter ADC, 125\,ms voltage ADC, 1\,mV / 1\,mA I2C
+registers~\cite{ti_bq27541}) or a \texttt{bq27421}-compatible gauge reported in
+mainline bring-up of the sibling OnePlus 7T Pro (\texttt{hotdog}). Even if a
+TI \texttt{bq27541} is present, its datasheet electrical tables apply to IC pins
+only; board shunt tolerance and Data Flash calibration are
+undocumented~\cite{ti_bq27541,ti_slua640b}.
+\item \textbf{Google Pixel 4a (\texttt{sunfish}, SM7150-AB):} Qualcomm PMIC
+integrated QGAUGE (\texttt{PM6150}/\texttt{PM7150} family, \texttt{qpnp-qg.c})
+bridged through \texttt{sm7150\_bms.c} and \texttt{google\_battery.c} under an
+OpenELA 4.14 kernel~\cite{aosp_sunfish,lineage_sunfish}. Reference
+\texttt{qpnp-qg.c} reads voltage and current from separate SPMI FIFO/accumulator
+registers scaled to \textmu{}V and \textmu{}A. Logs confirm negative discharge
+current in \textmu{}A with 194\,\textmu{}V and 305\,\textmu{}A minimum non-zero
+steps and 0.0\% repeated consecutive pairs, indicating live reads at 1\,Hz.
+Official Qualcomm PM6150/PM7150 accuracy datasheets are NDA-restricted.
+\item \textbf{LG G7 ThinQ (\texttt{judyln}, SDM845):} Qualcomm PMI8998
+integrated FG Gen3 (\texttt{qpnp-fg-gen3.c}) behind \texttt{qpnp-smb2.c} on
+LineageOS 22.2 (\texttt{4.9.337-perf+}~\cite{lineage_judyln}). Reference AOSP
+Qualcomm drivers perform separate 2-byte SPMI reads scaled at
+122.070\,\textmu{}V/LSB (\texttt{BATT\_INFO\_VBATT\_LSB}) and
+488.281\,\textmu{}A/LSB (\texttt{BATT\_INFO\_IBATT\_LSB}) without software
+filtering, with \texttt{qpnp-smb2.c} inverting current polarity
+(\texttt{val->intval *= -1}) so discharge is negative~\cite{qcom_fg_gen3,qcom_smb2}.
+Logs verify exact 488\,\textmu{}A quantization steps and 23.2\% repeated
+consecutive $(V,I)$ pairs (empirically consistent with an $\approx$1.5\,s
+update cadence, though PMI8998 internal timing and accuracy are NDA-restricted).
+\item \textbf{Samsung Galaxy S8 (\texttt{dreamlte}, Exynos 8895 / SM-G950F):}
+Hardware teardowns identify the proprietary Maxim Integrated MAX77865 IF-PMIC
+(no public datasheet) paired with a Samsung S2MPS17 main PMIC on the Exynos
+8895 board~\cite{ewisetech_s8} (distinct from the Snapdragon 835 SM-G950U
+variant), exposed via Samsung's \texttt{sec\_battery}
+subsystem~\cite{exynos8895_kernel} (exact tested commit \texttt{g500173dd0b72}
+unverified publicly). Logs reveal 78.3\% repeated consecutive $(V,I)$ pairs
+($r_1 = 0.97$ during inference), indicating kernel-level cached polling, as well
+as empirical mA reporting in 40/49 Trial 1 logs versus \textmu{}A (via \texttt{batt\_current\_ua\_now}) in 9 later
+\texttt{CPU-fixed} reruns and all 27 Trial 2 logs.
+\item \textbf{Moto G Play 2024 (\texttt{fogona}, XT2413, SM6225):} Hardware
+probing confirms a discrete CellWise \texttt{CW2217}-family fuel
+gauge~\cite{deviceinfohw_fogona} supported via Motorola's out-of-tree SM6225
+kernel modules~\cite{moto_modules}. The preliminary \texttt{CW2217BAAD}
+datasheet specifies a 14-bit $\Delta\Sigma$ voltage ADC (312.5\,\textmu{}V
+resolution, 5\,ms conversion, $\pm$7.5\,mV error at 4\,V / 25\,$^\circ$C,
+$\pm$12\,mV over $-20$--$70\,^\circ$C, $\pm$20\,mV over $-40$--$85\,^\circ$C)
+and a 16-bit current ADC (10\,ms conversion, $\pm$1\% IC-level error at 1\,A
+with a 10\,m$\Omega$ shunt, $\pm$1\,LSB zero offset, using the non-coulomb-counting
+FastCali algorithm)~\cite{cw2217_ds}. Logs show 1\,mV / 1\,mA / 1\,$^\circ$C
+quantization and 0.3\% repeated pairs. Because the exact package suffix
+(\texttt{BAAD} vs.\ \texttt{BAAC}), board-level sense-resistor value and
+tolerance, and factory calibration chain are not publicly documented, these
+IC-level figures cannot be interpreted as complete phone-level accuracy.
+\end{enumerate}
+The reported smartphone telemetry step sizes characterize the quantization or resolution observable at the software interface; they do not establish the absolute accuracy of the underlying fuel-gauge or PMIC measurements. Similarly, component-level datasheet specifications are included only where available and cannot be assumed to represent the calibrated accuracy of the complete smartphone measurement chain.
+
+\subsection{Sampling Drift, Quadrature Sensitivity, and Idle-Baseline Propagation}
+In \texttt{eco-logger.sh}, each loop iteration executes four sequential
+\texttt{cat} subshells on sysfs nodes, records an integer-second Unix
+timestamp using \texttt{date +\%s}, appends the readings to CSV, and
+calls \texttt{sleep 1}. Because the logger records timestamps at
+one-second resolution, the elapsed intervals calculated from
+successive timestamps are reconstructed estimates rather than exact
+measurements of sampling time. These timestamp-derived intervals
+indicate apparent mean intervals of 1.121\,s (Pixel 4a) to
+1.232\,s (Moto G Play), with 11.9--22.7\% of recorded intervals
+spanning two integer seconds and up to 588 multi-second gaps in one
+long Moto G Play run. However, integer-second timestamps cannot
+resolve sub-second scheduling jitter or establish the precise
+duration between individual voltage and current reads.
+
+Using a fixed $\Delta t=1$\,s rather than the reconstructed
+timestamp differences produces an estimated median energy
+underestimation of 11.58--16.34\% across phones. These values
+should be interpreted as approximate corrections based on
+integer-second timestamp differences, not as exact measurements
+of elapsed sampling time. For the timestamp-based integration,
+rectangular and trapezoidal quadrature agree within a median of
+0.034--0.155\% across phones (0.004\% on the ONN), although
+sub-second DVFS bursts and sampling irregularities remain
+unobservable at the logger's timestamp resolution.
+For each session, idle power $P_{\mathrm{idle}}$ is estimated from the first
+20\,s ($N_{\mathrm{idle}}$ samples). Because samples are positively
+autocorrelated ($r_1 = 0.38$--$0.83$ across phones), the effective sample size
+is reduced to $N_{\mathrm{eff}} \approx N_{\mathrm{idle}}(1-r_1)/(1+r_1)$,
+yielding $u(P_{\mathrm{idle}}) \approx s_{\mathrm{idle}}/\sqrt{N_{\mathrm{eff}}}$.
+Subtracting the same constant $P_{\mathrm{idle}}$ across an inference window of
+duration $T_{\mathrm{inf}}$ produces a coherent uncertainty component:
+\begin{equation}
+u_{\mathrm{idle}}(E_{\mathrm{IA}}) = T_{\mathrm{inf}}\,u(P_{\mathrm{idle}})
+\end{equation}
+which yields median relative standard uncertainties of 1.07\% (Galaxy S8),
+1.99\% (OnePlus 7T), 2.45\% (LG G7), 5.16\% (Pixel 4a), 6.32\% (Moto G Play),
+and 0.58\% (ONN TC66), rising to 9.3--28.1\% at the 90th percentile on shorter
+or noisier-idle phone sessions. The 0.58\% value for the ONN device represents only the propagated relative standard uncertainty associated with estimating the session-specific idle-power baseline. It does not represent the total uncertainty of the TC66 measurement or the absolute accuracy of the resulting energy estimate. The manufacturer's voltage and current accuracy specifications are reported separately as instrument specifications; they were not independently verified through calibration of the individual meter used in this study, nor combined with the idle-baseline uncertainty into a total measurement uncertainty. For instantaneous power $P_i = |V_i I_i|$,
+relative uncertainty propagation with V--I error covariance $\rho_{VI}$ is:
+\begin{equation}
+\left(\frac{u_P}{P}\right)^2 = \left(\frac{u_V}{V}\right)^2
++ \left(\frac{u_I}{I}\right)^2
++ 2\rho_{VI}\left(\frac{u_V}{V}\right)\left(\frac{u_I}{I}\right)
+\end{equation}
+This propagation relationship is provided to describe the relevant sources of instantaneous power uncertainty. It was not numerically evaluated for the five smartphones because the absolute voltage and current uncertainties, as well as their covariance, could not be established from the available device documentation. Consequently, the smartphone results do not include a complete combined uncertainty budget for absolute power or energy measurements. Because Type B absolute sensor uncertainties ($u_V, u_I$) and cross-device
+calibration offsets are unverified for the five smartphones, empirical between-trial repeatability ($n=2$ across all 135 3B smartphone configurations: median energy RPD of 6.17\% and IQR of 2.70\%--11.58\% across 129 paired trials; Table~V of the main manuscript) and Type B sensor terms are reported separately rather than combined into a single
+expanded uncertainty figure.
+
+\section{Extended Telemetry and Qualitative Rubric Audits}
+\label{sec:extended_telemetry}
+
+Tables~\ref{tab:qualitysamsum}--\ref{tab:qualitysquad} summarize representative rubric scores and failure modes across single-domain evaluations, followed by failure-category definitions. Tables~\ref{tab:samsum_appendix}--\ref{tab:squad_performance_part2} report the complete Trial~1 / Trial~2 ($n=2$ for 3B models) and single-trial ($n=1$ for auxiliary scales) throughput, energy, and peak battery temperature telemetry for SAMSum, AlpacaEval, and SQuAD 2.0.
+
+\begin{itemize}
+\item \textbf{Formatting failure:} The model produced output that fundamentally deviated from the requested structure (e.g., outputting a numbered list instead of a Markdown table, or outputting narrative text instead of a multiple-choice letter).
+\item \textbf{Hallucination:} The model generated entities, facts, or attributes that were not present in or supported by the source text, or falsely claimed a question was unanswerable when the answer was present.
+\item \textbf{Constraint violation:} The model failed to follow an explicit negative or positive instruction in the prompt, such as ignoring a required keyword, missing a word count limit, or providing conversational filler when instructed not to.
+\item \textbf{Truncation:} The model prematurely stopped generating before fully completing the extraction or task, such as capturing only the first half of a compound phrase.
+\item \textbf{Repetition:} The model entered a repetitive loop, continually generating the same word, phrase, or line of code until hitting the generation limit.
+\item \textbf{Mathematical error:} The model produced calculations or formulas that were fundamentally incorrect or algebraically unsound.
+\item \textbf{Code-generation error:} The model produced code that was syntactically invalid, utilized hallucinated libraries, or failed to implement the requested programmatic logic (e.g., hardcoding a function instead of parsing user input).
+\end{itemize}
+
+\begin{table*}[p]
+\centering
+\caption{Representative Model Quality and Failure Modes (Single-Fire Execution)}
+\label{tab:qualitysamsum}
+\small
+\begin{tabularx}{\textwidth}{@{} l l l c >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Device} & \textbf{Dataset} & \textbf{Model} & \textbf{Score} & \textbf{Failure Category} \\
+\midrule
+
+% --- SAMSum Single-Fire ---
+OnePlus 7T & SAMSum & Llama 3.2 3B Instruct & 3/3 & None \\
+Pixel 4a & SAMSum & Llama 3.2 3B Instruct & 3/3 & None \\
+LG G7 & SAMSum & Llama 3.2 3B Instruct & 3/3 & None \\
+Moto G Play & SAMSum & Llama 3.2 3B Instruct & 3/3 & None \\
+Galaxy S8 & SAMSum & Llama 3.2 3B Instruct & 3/3 & None \\
+\addlinespace
+OnePlus 7T & SAMSum & Ministral 3 3B Instruct & 3/3 & None \\
+Pixel 4a & SAMSum & Ministral 3 3B Instruct & 3/3 & None \\
+LG G7 & SAMSum & Ministral 3 3B Instruct & 2/3 & Hallucination \\
+Moto G Play & SAMSum & Ministral 3 3B Instruct & 3/3 & None \\
+Galaxy S8 & SAMSum & Ministral 3 3B Instruct & 3/3 & None \\
+\addlinespace
+OnePlus 7T & SAMSum & Qwen 2.5 3B & 2/3 & Hallucination \\
+Pixel 4a & SAMSum & Qwen 2.5 3B & 2/3 & Hallucination \\
+LG G7 & SAMSum & Qwen 2.5 3B & 2/3 & Hallucination \\
+Moto G Play & SAMSum & Qwen 2.5 3B & 2/3 & Constraint violation \\
+Galaxy S8 & SAMSum & Qwen 2.5 3B & 2/3 & Constraint violation \\
+\addlinespace
+OnePlus 7T & SAMSum & Phi-4 Mini 3.8B & 2/3 & Hallucination \\
+Pixel 4a & SAMSum & Phi-4 Mini 3.8B & 2/3 & Hallucination \\
+\addlinespace
+OnePlus 7T & SAMSum & Phi-2 2.7B & 2/3 & Repetition, Truncation \\
+Pixel 4a & SAMSum & Phi-2 2.7B & 2/3 & Constraint violation \\
+LG G7 & SAMSum & Phi-2 2.7B & 2/3 & Hallucination \\
+Moto G Play & SAMSum & Phi-2 2.7B & 2/3 & Constraint violation, Hallucination \\
+Galaxy S8 & SAMSum & Phi-2 2.7B & 2/3 & Hallucination \\
+\addlinespace
+OnePlus 7T & SAMSum & TinyLlama 1.1B & 0/3 & Truncation, Hallucination \\
+Pixel 4a & SAMSum & TinyLlama 1.1B & 0/3 & Truncation, Hallucination \\
+LG G7 & SAMSum & TinyLlama 1.1B & 0/3 & Hallucination, Constraint violation \\
+Moto G Play & SAMSum & TinyLlama 1.1B & 0/3 & Hallucination, Constraint violation \\
+onn. 4K Plus Streaming & SAMSum & TinyLlama 1.1B & 0/3 & Hallucination, Constraint violation \\
+\addlinespace
+OnePlus 7T & SAMSum & Llama 3.2 1B Instruct & 2/3 & Truncation \\
+Pixel 4a & SAMSum & Llama 3.2 1B Instruct & 2/3 & Truncation \\
+LG G7 & SAMSum & Llama 3.2 1B Instruct & 1/3 & Hallucination \\
+Moto G Play & SAMSum & Llama 3.2 1B Instruct & 1/3 & Hallucination \\
+onn. 4K Plus Streaming & SAMSum & Llama 3.2 1B Instruct & 1/3 & Hallucination \\
+\addlinespace
+OnePlus 7T & SAMSum & Llama 3.1 8B & 3/3 & None \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table*}[p]
+\centering
+\caption{Representative Model Quality and Failure Modes (AlpacaEval Continuous Execution)}
+\label{tab:qualityalpaca}
+\small
+\begin{tabularx}{\textwidth}{@{} l l l c >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Device} & \textbf{Dataset} & \textbf{Model} & \textbf{Score} & \textbf{Failure Category} \\
+\midrule
+% --- AlpacaEval Single-Fire / Long-Form ---
+OnePlus 7T & AlpacaEval & Llama 3.2 3B Instruct & 11/15 & Constraint violation, Code-generation error \\
+Pixel 4a & AlpacaEval & Llama 3.2 3B Instruct & 11/15 & Constraint violation, Code-generation error \\
+LG G7 & AlpacaEval & Llama 3.2 3B Instruct & 11/15 & Code-generation error, Hallucination \\
+Moto G Play & AlpacaEval & Llama 3.2 3B Instruct & 12/15 & Code-generation error, Constraint violation \\
+Galaxy S8 & AlpacaEval & Llama 3.2 3B Instruct & 12/15 & Code-generation error, Constraint violation \\
+\addlinespace
+OnePlus 7T & AlpacaEval & Ministral 3 3B Instruct & 13/15 & Code-generation error \\
+Pixel 4a & AlpacaEval & Ministral 3 3B Instruct & 11/15 & Code-generation error \\
+LG G7 & AlpacaEval & Ministral 3 3B Instruct & 15/15 & None \\
+Moto G Play & AlpacaEval & Ministral 3 3B Instruct & 15/15 & None \\
+Galaxy S8 & AlpacaEval & Ministral 3 3B Instruct & 14/15 & Code-generation error \\
+\addlinespace
+OnePlus 7T & AlpacaEval & Qwen 2.5 3B & 14/15 & Code-generation error \\
+Pixel 4a & AlpacaEval & Qwen 2.5 3B & 14/15 & Code-generation error \\
+LG G7 & AlpacaEval & Qwen 2.5 3B & 14/15 & Code-generation error \\
+Moto G Play & AlpacaEval & Qwen 2.5 3B & 14/15 & Code-generation error \\
+Galaxy S8 & AlpacaEval & Qwen 2.5 3B & 14/15 & Code-generation error \\
+\addlinespace
+OnePlus 7T & AlpacaEval & Phi-4 Mini 3.8B & 14/15 & Code-generation error \\
+Pixel 4a & AlpacaEval & Phi-4 Mini 3.8B & 14/15 & Code-generation error \\
+\addlinespace
+OnePlus 7T & AlpacaEval & Phi-2 2.7B & 11/15 & Mathematical error \\
+Pixel 4a & AlpacaEval & Phi-2 2.7B & 11/15 & Mathematical error, Hallucination \\
+LG G7 & AlpacaEval & Phi-2 2.7B & 11/15 & Code-generation error \\
+Moto G Play & AlpacaEval & Phi-2 2.7B & 11/15 & Code-generation error \\
+Galaxy S8 & AlpacaEval & Phi-2 2.7B & 11/15 & Code-generation error \\
+\addlinespace
+OnePlus 7T & AlpacaEval & TinyLlama 1.1B & 0/15 & Repetition, Code-generation error, Hallucination \\
+Pixel 4a & AlpacaEval & TinyLlama 1.1B & 0/15 & Repetition, Code-generation error, Hallucination \\
+LG G7 & AlpacaEval & TinyLlama 1.1B & 4/15 & Code-generation error \\
+Moto G Play & AlpacaEval & TinyLlama 1.1B & 4/15 & Mathematical error, Hallucination \\
+Galaxy S8 & AlpacaEval & TinyLlama 1.1B & 4/15 & Mathematical error, Hallucination \\
+onn. 4K Plus Streaming & AlpacaEval & TinyLlama 1.1B & 4/15 & Mathematical error, Code-generation error \\
+\addlinespace
+OnePlus 7T & AlpacaEval & Llama 3.2 1B Instruct & 12/15 & Code-generation error \\
+Pixel 4a & AlpacaEval & Llama 3.2 1B Instruct & 12/15 & Code-generation error \\
+LG G7 & AlpacaEval & Llama 3.2 1B Instruct & 6/15 & Code-generation error \\
+Moto G Play & AlpacaEval & Llama 3.2 1B Instruct & 6/15 & Mathematical error, Hallucination \\
+Galaxy S8 & AlpacaEval & Llama 3.2 1B Instruct & 6/15 & Mathematical error, Hallucination \\
+onn. 4K Plus Streaming & AlpacaEval & Llama 3.2 1B Instruct & 6/15 & Code-generation error \\
+\addlinespace
+OnePlus 7T & AlpacaEval & Llama 3.1 8B & 15/15 & None \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table*}[p]
+\centering
+\caption{Representative Model Quality and Failure Modes (SQuAD 2.0 Continuous Execution)}
+\label{tab:qualitysquad}
+\small
+\begin{tabularx}{\textwidth}{@{} l l l c >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Device} & \textbf{Dataset} & \textbf{Model} & \textbf{Score} & \textbf{Failure Category} \\
+\midrule
+% --- SQuAD 2.0 Single-Fire ---
+OnePlus 7T & SQuAD 2.0 & Llama 3.2 3B Instruct & 12/15 & Truncation, Hallucination \\
+Pixel 4a & SQuAD 2.0 & Llama 3.2 3B Instruct & 12/15 & Truncation, Hallucination \\
+LG G7 & SQuAD 2.0 & Llama 3.2 3B Instruct & 14/15 & Truncation \\
+Moto G Play & SQuAD 2.0 & Llama 3.2 3B Instruct & 14/15 & Truncation \\
+Galaxy S8 & SQuAD 2.0 & Llama 3.2 3B Instruct & 14/15 & Truncation \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & Ministral 3 3B Instruct & 12/15 & Truncation \\
+Pixel 4a & SQuAD 2.0 & Ministral 3 3B Instruct & 12/15 & Truncation \\
+LG G7 & SQuAD 2.0 & Ministral 3 3B Instruct & 11/15 & Truncation, Hallucination \\
+Moto G Play & SQuAD 2.0 & Ministral 3 3B Instruct & 11/15 & Truncation, Hallucination \\
+Galaxy S8 & SQuAD 2.0 & Ministral 3 3B Instruct & 11/15 & Truncation, Hallucination \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & Qwen 2.5 3B & 12/15 & Truncation, Constraint violation \\
+Pixel 4a & SQuAD 2.0 & Qwen 2.5 3B & 12/15 & Truncation, Constraint violation \\
+LG G7 & SQuAD 2.0 & Qwen 2.5 3B & 12/15 & Truncation, Constraint violation \\
+Moto G Play & SQuAD 2.0 & Qwen 2.5 3B & 12/15 & Truncation, Constraint violation \\
+Galaxy S8 & SQuAD 2.0 & Qwen 2.5 3B & 12/15 & Constraint violation \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & Phi-4 Mini 3.8B & 15/15 & None \\
+Pixel 4a & SQuAD 2.0 & Phi-4 Mini 3.8B & 15/15 & None \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & Phi-2 2.7B & 10/15 & Constraint violation \\
+Pixel 4a & SQuAD 2.0 & Phi-2 2.7B & 10/15 & Constraint violation \\
+LG G7 & SQuAD 2.0 & Phi-2 2.7B & 10/15 & Constraint violation \\
+Moto G Play & SQuAD 2.0 & Phi-2 2.7B & 10/15 & Constraint violation \\
+Galaxy S8 & SQuAD 2.0 & Phi-2 2.7B & 10/15 & Constraint violation \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & TinyLlama 1.1B & 9/15 & Hallucination \\
+Pixel 4a & SQuAD 2.0 & TinyLlama 1.1B & 9/15 & Hallucination \\
+LG G7 & SQuAD 2.0 & TinyLlama 1.1B & 10/15 & Constraint violation \\
+Moto G Play & SQuAD 2.0 & TinyLlama 1.1B & 10/15 & Constraint violation \\
+Galaxy S8 & SQuAD 2.0 & TinyLlama 1.1B & 10/15 & Constraint violation \\
+onn. 4K Plus Streaming & SQuAD 2.0 & TinyLlama 1.1B & 10/15 & Constraint violation \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & Llama 3.2 1B Instruct & 12/15 & Truncation \\
+Pixel 4a & SQuAD 2.0 & Llama 3.2 1B Instruct & 12/15 & Truncation \\
+LG G7 & SQuAD 2.0 & Llama 3.2 1B Instruct & 12/15 & Truncation \\
+Moto G Play & SQuAD 2.0 & Llama 3.2 1B Instruct & 12/15 & Truncation \\
+Galaxy S8 & SQuAD 2.0 & Llama 3.2 1B Instruct & 12/15 & Truncation \\
+\addlinespace
+OnePlus 7T & SQuAD 2.0 & Llama 3.1 8B & 12/15 & Truncation \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\clearpage
+
+% ==============================================================================
+% TABLE S-VII: SAMSum Benchmark (Part 1)
+% ==============================================================================
+\begin{table*}[p]
+\centering
+\caption{SAMSum Benchmark Telemetry: Single-Fire, Staggered Batch, and Continuous Execution (Part 1: OnePlus 7T, Google Pixel 4a, LG G7 ThinQ; 3B Models Report $n=2$ Trials as Trial 1 / Trial 2 [Mean for Energy])}
+\label{tab:samsum_appendix}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{l l l c c c c}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Benchmark} &
+\textbf{Ingest (t/s)} & \textbf{Gen (t/s)} & \shortstack{\textbf{Inference Energy}\\\textbf{Above Idle (J)}} & \textbf{Peak Battery Temp.} \\
+\midrule
+
+% --- OnePlus 7T ---
+\textbf{OnePlus 7T} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 32.3 / 32.4 & 8.4 / 8.5 & 187.34 / 175.77 (181.56) & 29.80$^\circ$C / 30.70$^\circ$C \\
+ &  & Staggered Batch & 33.3 / 29.8 & 8.9 / 8.6 & 756.30 / 801.27 (778.78) & 30.00$^\circ$C / 33.00$^\circ$C  \\
+ &  & Continuous Batch & 29.0 / 31.1 & 8.8 / 9.0 & 747.93 / 769.07 (758.50) & 40.60$^\circ$C / 34.80$^\circ$C \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 27.5 / 27.3 & 6.4 / 5.9 & 369.70 / 367.28 (368.49) & 32.50$^\circ$C / 33.40$^\circ$C \\
+ &  & Staggered Batch & 28.0 / 27.5 & 7.0 / 6.9 & 1860.70 / 1800.74 (1830.72) & 33.60$^\circ$C / 35.90$^\circ$C  \\
+ &  & Continuous Batch & 24.9 / 26.9 & 6.9 / 7.0 & 1687.62 / 1761.17 (1724.39) & 43.50$^\circ$C / 37.80$^\circ$C  \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 33.0 / 31.6 & 9.1 / 9.3 & 214.63 / 207.42 (211.02) & 29.90$^\circ$C / 33.80$^\circ$C \\
+ &  & Staggered Batch & 34.5 / 32.8 & 10.5 / 9.8 & 786.00 / 795.91 (790.95) & 36.10$^\circ$C / 33.50$^\circ$C \\
+ &  & Continuous Batch & 30.6 / 30.8 & 9.5 / 9.7 & 763.58 / 767.59 (765.58) & 37.40$^\circ$C / 36.90$^\circ$C  \\
+\addlinespace
+& Phi-4 Mini 3.8B & Single-Fire & 27.2 & 7.1 & 220.05 & 27.70$^\circ$C \\
+& & Staggered Batch & 26.3 & 7.4 & 821.50 & 33.60$^\circ$C  \\
+& & Continuous Batch & 22.4 & 6.8 & 911.15 & 40.00$^\circ$C  \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 34.3 & 7.2 & 181.72 & 29.70$^\circ$C \\
+& & Staggered Batch & 35.0 & 9.0 & 711.90 & 32.90$^\circ$C \\
+& & Continuous Batch & 33.6 & 8.7 & 701.21 & 33.10$^\circ$C  \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 90.0 & 23.7 & 94.92 & 31.60$^\circ$C \\
+& & Staggered Batch & 104.0 & 30.0 & 328.00 & 25.90$^\circ$C  \\
+& & Continuous Batch & 92.1 & 28.0 & 321.69 & 31.90$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 91.7 & 19.7 & 69.89 & 36.00$^\circ$C \\
+& & Staggered Batch & 100.0 & 22.0 & 334.14 & 32.30$^\circ$C  \\
+& & Continuous Batch & 97.2 & 22.1 & 326.37 & 28.80$^\circ$C \\
+\addlinespace
+& Llama 3.1 8B & Staggered Batch & 12.3 & 4.0 & 1966.30 & 39.80$^\circ$C \\
+& & Continuous Batch & 12.6 & 4.1 & 1904.99 & 41.20$^\circ$C \\
+\midrule
+
+% --- Pixel 4a ---
+\textbf{Google Pixel 4a} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 15.0 / 15.3 & 3.2 / 3.2 & 314.39 / 288.96 (301.67) & 30.00$^\circ$C / 32.10$^\circ$C \\
+ &  & Staggered Batch & 15.5 / 15.5 & 4.0 / 4.0 & 1305.40 / 1255.80 (1280.60) & 29.30$^\circ$C / 30.60$^\circ$C  \\
+ &  & Continuous Batch & 13.2 / 15.5 & 3.9 / 4.0 & 1116.28 / 1221.21 (1168.74) & 37.30$^\circ$C / 32.10$^\circ$C  \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 13.0 / 13.1 & 1.9 / 2.2 & 688.36 / 635.03 (661.69) & 31.70$^\circ$C / 28.30$^\circ$C \\
+ &  & Staggered Batch & 13.5 / 13.6 & 2.5 / 2.5 & 3044.90 / 2994.12 (3019.51) & 34.40$^\circ$C / 33.80$^\circ$C \\
+ &  & Continuous Batch & 10.3 / 13.5 & 2.0 / 2.5 & 2609.78 / 2818.06 (2713.92) & 40.10$^\circ$C / 34.00$^\circ$C  \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 15.2 / 15.3 & 4.1 / 4.0 & 353.75 / 345.62 (349.69) & 31.90$^\circ$C / 29.80$^\circ$C \\
+ &  & Staggered Batch & 15.4 / 15.5 & 4.4 / 4.5 & 1243.31 / 1243.90 (1243.61) & 34.20$^\circ$C / 27.50$^\circ$C \\
+ &  & Continuous Batch & 14.0 / 15.5 & 4.4 / 4.5 & 1099.50 / 1138.26 (1118.88) & 36.10$^\circ$C / 32.70$^\circ$C \\
+\addlinespace
+& Phi-4 Mini 3.8B & Single-Fire & 13.1 & 2.9 & 345.11 & 29.70$^\circ$C \\
+& & Staggered Batch & 12.9 & 3.6 & 1292.50 & 31.60$^\circ$C  \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 15.4 & 2.6 & 306.43 & 29.90$^\circ$C \\
+& & Staggered Batch & 15.7 & 3.9 & 1199.89 & 32.60$^\circ$C  \\
+& & Continuous Batch & 16.0 & 4.0 & 1134.73 & 32.50$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 36.8 & 9.7 & 136.50 & 31.90$^\circ$C \\
+& & Staggered Batch & 43.0 & 12.1 & 478.30 & 25.70$^\circ$C  \\
+& & Continuous Batch & 43.6 & 12.5 & 506.56 & 30.00$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 43.7 & 9.7 & 106.31 & 35.00$^\circ$C \\
+& & Staggered Batch & 44.2 & 10.3 & 462.86 & 29.10$^\circ$C  \\
+& & Continuous Batch & 44.0 & 10.1 & 469.50 & 27.60$^\circ$C \\
+\midrule
+
+% --- LG G7 ---
+\textbf{LG G7 ThinQ} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 5.2 / 5.0 & 2.6 / 2.0 & 704.74 / 739.41 (722.08) & 33.00$^\circ$C / 29.00$^\circ$C \\
+ &  & Staggered Batch & 4.5 / 4.8 & 1.9 / 2.3 & 1471.20 / 2616.59 (2043.89) & 36.80$^\circ$C / 34.90$^\circ$C  \\
+ &  & Continuous Batch & 4.3 / 4.6 & 2.3 / 2.3 & 2856.14 / 2724.22 (2790.18) & 41.60$^\circ$C / 35.90$^\circ$C  \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 4.0 / 4.7 & 1.3 / 0.9 & 1598.72 / 1693.37 (1646.05) & 38.50$^\circ$C / 36.40$^\circ$C \\
+ &  & Staggered Batch & 3.9 / 4.2 & 1.0 / 1.1 & 10373.50 / 7874.59 (9124.05) & 44.80$^\circ$C / 42.10$^\circ$C  \\
+ &  & Continuous Batch & 3.7 / 4.0 & 1.7 / 1.0 & 8884.20 / 7453.71 (8168.95) & 47.10$^\circ$C / 42.00$^\circ$C  \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 4.6 / 4.8 & 2.8 / 2.9 & 697.12 / 688.64 (692.88) & 35.30$^\circ$C / 33.80$^\circ$C \\
+ &  & Staggered Batch & 4.6 / 4.5 & 3.2 / 3.0 & 2637.71 / 2539.06 (2588.39) & 39.60$^\circ$C / 37.20$^\circ$C \\
+ &  & Continuous Batch & 5.3 / 4.0 & 3.0 / 2.6 & 2651.16 / 2678.93 (2665.05) & 39.60$^\circ$C / 37.90$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Staggered Batch & 4.5 & 0.4 & 5174.63 & 42.40$^\circ$C \\
+& & Continuous Batch & 4.5 & 0.4 & 5542.63 & 49.20$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 10.7 & 2.4 & 326.76 & 34.30$^\circ$C \\
+& & Staggered Batch & 12.5 & 8.5 & 1127.30 & 29.60$^\circ$C  \\
+& & Continuous Batch & 12.5 & 8.5 & 1123.17 & 30.70$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 11.6 & 5.9 & 285.40 & 39.60$^\circ$C \\
+& & Staggered Batch & 12.3 & 6.9 & 983.33 & 31.30$^\circ$C  \\
+& & Continuous Batch & 12.2 & 7.1 & 961.40 & 31.60$^\circ$C  \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\clearpage
+
+% ==============================================================================
+% TABLE S-VIII: SAMSum Benchmark (Part 2)
+% ==============================================================================
+\begin{table*}[p]
+\centering
+\caption{SAMSum Benchmark Telemetry (Part 2: Moto G Play, Samsung Galaxy S8, onn. 4K Plus; 3B Models Report $n=2$ Trials as Trial 1 / Trial 2 [Mean for Energy])}
+\label{tab:samsum_appendix_part2}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} l l l c c c c @{}}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Benchmark} &
+\shortstack{\textbf{Ingest}\\\textbf{(t/s)}} & \shortstack{\textbf{Gen}\\\textbf{(t/s)}} & \shortstack{\textbf{Inference Energy}\\\textbf{Above Idle (J)}} & \shortstack{\textbf{Peak Battery}\\\textbf{Temp. ($^\circ$C)}} \\
+\midrule
+
+% --- Moto G Play ---
+\textbf{Moto G Play} & Llama 3.2 3B Instruct & Single-Fire & 5.3 / 4.2 & 3.1 / 2.4 & 520.06 / 492.56 (506.31) & 29.00 / 25.00 \\
+\textbf{(2024)} & ($n=2$) & Staggered Batch & 3.7 / 4.4 & 2.4 / 2.8 & 1918.10 / 1800.22 (1859.16) & 27.00 / 29.00  \\
+ &  & Continuous Batch & 3.6 / 4.3 & 2.6 / 2.7 & 2064.14 / 1828.91 (1946.53) & 34.00 / 28.00  \\
+\addlinespace
+ & Ministral 3 3B Instruct & Single-Fire & 4.7 / 4.7 & 2.4 / 2.4 & 1016.45 / 956.18 (986.32) & 31.00 / 27.00 \\
+ & ($n=2$) & Staggered Batch & 4.3 / 3.6 & 2.3 / 1.8 & 5214.40 / 5272.94 (5243.67) & 32.00 / 29.00  \\
+ &  & Continuous Batch & 4.3 / 3.8 & 1.8 / 2.0 & 5354.41 / 5253.99 (5304.20) & 36.00 / 31.00  \\
+\addlinespace
+ & Qwen 2.5 3B & Single-Fire & 4.1 / 5.5 & 3.0 / 3.5 & 545.13 / 490.03 (517.58) & 29.00 / 28.00 \\
+ & ($n=2$) & Staggered Batch & 3.8 / 4.1 & 2.5 / 2.8 & 1960.63 / 1767.82 (1864.22) & 33.00 / 30.00  \\
+ &  & Continuous Batch & 13.6 / 4.0 & 4.4 / 2.5 & 2000.77 / 1899.68 (1950.22) & 30.00 / 30.00 \\
+\addlinespace
+ & Phi-2 2.7B & Single-Fire & 5.8 & 3.2 & 446.26 & 27.00 \\
+ &  & Staggered Batch & 3.8 & 1.7 & 1954.27 & 32.00  \\
+ &  & Continuous Batch & 4.5 & 2.5 & 1875.51 & 33.00 \\
+\addlinespace
+ & TinyLlama 1.1B & Single-Fire & 7.0 & 1.3 & 326.70 & 28.50 \\
+ &  & Staggered Batch & 10.7 & 7.2 & 724.20 & 25.00  \\
+ &  & Continuous Batch & 10.7 & 7.5 & 725.28 & 27.00  \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Single-Fire & 10.7 & 5.0 & 193.49 & 35.00 \\
+ &  & Staggered Batch & 11.0 & 5.9 & 651.50 & 30.00  \\
+ &  & Continuous Batch & 11.0 & 8.0 & 656.49 & 27.00  \\
+\midrule
+
+% --- Galaxy S8 ---
+\textbf{Samsung} & Llama 3.2 3B Instruct & Single-Fire & 4.9 / 4.9 & 1.8 / 1.8 & 852.29 / 807.41 (829.85) & 32.10 / 30.70 \\
+\textbf{Galaxy S8} & ($n=2$) & Staggered Batch & 4.9 / 4.9 & 1.9 / 1.9 & 3336.40 / 3159.22 (3247.81) & 35.10 / 35.00  \\
+ &  & Continuous Batch & 4.7 / 4.9 & 2.4 / 1.9 & 3311.70 / 3162.57 (3237.14) & 41.90 / 36.60  \\
+\addlinespace
+ & Ministral 3 3B Instruct & Single-Fire & 4.3 / 4.4 & 0.7 / 1.4 & 2078.48 / 1682.30 (1880.39) & 37.90 / 31.60 \\
+ & ($n=2$) & Staggered Batch & 4.2 / 4.3 & 2.1 / 1.5 & 9256.60 / 8449.11 (8852.85) & 46.70 / 41.90  \\
+ &  & Continuous Batch & 4.2 / 4.3 & 1.1 / 1.4 & 9592.68 / 8719.95 (9156.32) & 44.50 / 41.60  \\
+\addlinespace
+ & Qwen 2.5 3B & Single-Fire & 5.0 / 5.0 & 2.0 / 2.0 & 912.68 / 817.31 (864.99) & 30.30 / 28.70 \\
+ & ($n=2$) & Staggered Batch & 5.0 / 5.1 & 2.1 / 2.1 & 3093.33 / 3148.21 (3120.77) & 37.10 / 37.30  \\
+ &  & Continuous Batch & 22.3 / 5.0 & 2.4 / 2.1 & 3035.46 / 3132.35 (3083.90) & 37.90 / 35.00 \\
+\addlinespace
+ & Phi-2 2.7B & Staggered Batch & 5.4 & 2.3 & 2521.66 & 37.10  \\
+ &  & Continuous Batch & 4.4 & 1.5 & 2890.19 & 38.50 \\
+\addlinespace
+ & TinyLlama 1.1B & Staggered Batch & 14.3 & 6.1 & 969.40 & 24.70  \\
+ &  & Continuous Batch & 14.1 & 7.2 & 1110.14 & 32.10 \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Staggered Batch & 14.5 & 4.9 & 1052.7 & 31.60  \\
+\midrule
+
+% --- onn. 4K Plus Streaming ---
+\textbf{onn. 4K Plus} & TinyLlama 1.1B & Single-Fire & 7.8 & 3.2 & 261.56 & -- \\
+\textbf{Streaming} &  & Staggered Batch & 7.8 & 5.3 & 973.30 & --  \\
+ &  & Continuous Batch & 7.8 & 5.3 & 948.16 & -- \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Single-Fire & 7.7 & 3.2 & 255.34 & -- \\
+ &  & Staggered Batch & 7.7 & 4.5 & 901.00 & --  \\
+ &  & Continuous Batch & 7.7 & 3.7 & 889.83 & -- \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\clearpage
+
+% ==============================================================================
+% TABLE S-IX: AlpacaEval Benchmark (Part 1)
+% ==============================================================================
+\begin{table*}[p]
+\centering
+\caption{AlpacaEval Benchmark Telemetry: Single-Fire, Staggered Batch, and Continuous Execution (Part 1: OnePlus 7T, Google Pixel 4a, LG G7 ThinQ; 3B Models Report $n=2$ Trials as Trial 1 / Trial 2 [Mean for Energy])}
+\label{tab:alpaca_appendix}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{l l l c c c c}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Benchmark} &
+\textbf{Ingest (t/s)} & \textbf{Gen (t/s)} & \shortstack{\textbf{Inference Energy}\\\textbf{Above Idle (J)}} & \textbf{Peak Battery Temp.} \\
+\midrule
+
+% --- OnePlus 7T ---
+\textbf{OnePlus 7T} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 33.7 / 34.1 & 8.8 / 9.1 & 330.23 / 290.39 (310.31) & 31.90$^\circ$C / 30.60$^\circ$C \\
+ &  & Staggered Batch & 34.4 / 34.7 & 8.6 / 8.8 & 2006.60 / 2375.85 (2191.22) & 35.10$^\circ$C / 32.10$^\circ$C \\
+ &  & Continuous Batch & 27.7 / 29.9 & 8.2 / 8.6 & 1694.08 / 1945.46 (1819.77) & 44.90$^\circ$C / 38.70$^\circ$C  \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 29.1 / 29.9 & 6.4 / 5.7 & 1027.21 / 1293.42 (1160.32) & 35.80$^\circ$C / 35.10$^\circ$C \\
+ &  & Staggered Batch & 27.2 / 28.2 & 6.0 / 5.6 & 5661.60 / 6118.43 (5890.02) & 44.00$^\circ$C / 40.80$^\circ$C  \\
+ &  & Continuous Batch & 25.9 / 26.3 & 6.1 / 5.4 & 5248.34 / 6114.71 (5681.52) & 44.80$^\circ$C / 43.40$^\circ$C  \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 35.0 / 32.1 & 9.4 / 9.5 & 308.92 / 279.57 (294.25) & 29.90$^\circ$C / 35.20$^\circ$C \\
+ &  & Staggered Batch & 31.8 / 35.8 & 8.5 / 9.7 & 1741.31 / 1730.37 (1735.84) & 37.70$^\circ$C / 31.00$^\circ$C  \\
+ &  & Continuous Batch & 31.0 / 31.0 & 9.3 / 9.5 & 1392.79 / 1739.20 (1565.99) & 37.20$^\circ$C / 36.10$^\circ$C \\
+\addlinespace
+& Phi-4 Mini 3.8B & Single-Fire & 26.9 & 7.4 & 302.24 & 31.10$^\circ$C \\
+& & Staggered Batch & 24.5 & 7.3 & 1626.70 & 34.30$^\circ$C \\
+& & Continuous Batch & 24.5 & 7.2 & 1456.13 & 38.90$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 36.7 & 8.8 & 294.31 & 29.10$^\circ$C \\
+& & Staggered Batch & 37.0 & 9.0 & 1039.62 & 31.80$^\circ$C \\
+& & Continuous Batch & 33.0 & 8.3 & 1745.32 & 36.30$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 102.2 & 25.2 & 180.42 & 31.40$^\circ$C \\
+& & Staggered Batch & 100.0 & 25.0 & 822.32 & 33.50$^\circ$C \\
+& & Continuous Batch & 82.5 & 25.1 & 632.50 & 36.10$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 94.0 & 21.0 & 141.34 & 35.40$^\circ$C \\
+& & Staggered Batch & 90.0 & 20.0 & 883.02 & 37.30$^\circ$C \\
+& & Continuous Batch & 86.4 & 20.3 & 867.63 & 35.50$^\circ$C \\
+\addlinespace
+& Llama 3.1 8B & Staggered Batch & 12.0 & 4.0 & 4243.57 & 42.10$^\circ$C  \\
+& & Continuous Batch & 12.5 & 3.5 & 4318.11 & 45.10$^\circ$C \\
+\midrule
+
+% --- Pixel 4a ---
+\textbf{Google Pixel 4a} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 15.1 / 15.3 & 3.8 / 3.9 & 563.53 / 440.62 (502.07) & 30.00$^\circ$C / 24.50$^\circ$C \\
+ &  & Staggered Batch & 15.2 / 15.4 & 3.5 / 3.7 & 3418.30 / 3565.77 (3492.03) & 35.50$^\circ$C / 33.30$^\circ$C \\
+ &  & Continuous Batch & 10.7 / 15.3 & 3.3 / 3.8 & 2721.48 / 3002.88 (2862.18) & 42.70$^\circ$C / 33.80$^\circ$C  \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 13.7 / 13.8 & 2.0 / 2.1 & 1870.53 / 1977.11 (1923.82) & 35.60$^\circ$C / 31.60$^\circ$C \\
+ &  & Staggered Batch & 12.7 / 13.6 & 1.6 / 2.0 & 8990.09 / 14383.33 (11686.71) & 41.40$^\circ$C / 35.80$^\circ$C  \\
+ &  & Continuous Batch & 11.1 / 13.5 & 2.0 / 2.0 & 9011.19 / 11624.79 (10317.99) & 41.70$^\circ$C / 35.80$^\circ$C  \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 15.3 / 15.3 & 4.3 / 4.3 & 453.97 / 503.46 (478.72) & 29.20$^\circ$C / 29.60$^\circ$C \\
+ &  & Staggered Batch & 15.2 / 15.4 & 3.8 / 4.3 & 3182.51 / 3204.88 (3193.70) & 37.70$^\circ$C / 32.30$^\circ$C  \\
+ &  & Continuous Batch & 13.5 / 15.3 & 4.3 / 4.3 & 2923.53 / 2720.23 (2821.88) & 36.90$^\circ$C / 33.90$^\circ$C \\
+\addlinespace
+& Phi-4 Mini 3.8B & Single-Fire & 12.6 & 3.5 & 491.87 & 29.30$^\circ$C \\
+& & Staggered Batch & 11.0 & 3.4 & 2657.81 & 34.20$^\circ$C \\
+& & Continuous Batch & 11.1 & 3.3 & 2310.56 & 37.40$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 15.3 & 3.6 & 493.32 & 28.30$^\circ$C \\
+& & Staggered Batch & 15.6 & 4.1 & 3145.46 & 35.60$^\circ$C  \\
+& & Continuous Batch & 13.5 & 4.1 & 2743.23 & 36.20$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 42.8 & 10.1 & 527.07 & 32.60$^\circ$C \\
+& & Staggered Batch & 43.0 & 11.6 & 1296.82 & 32.20$^\circ$C  \\
+& & Continuous Batch & 41.5 & 11.7 & 1082.41 & 31.10$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 42.8 & 9.7 & 314.58 & 36.10$^\circ$C \\
+& & Staggered Batch & 43.0 & 9.9 & 1332.74 & 35.00$^\circ$C  \\
+& & Continuous Batch & 37.5 & 9.7 & 995.26 & 38.00$^\circ$C \\
+\midrule
+
+% --- LG G7 ---
+\textbf{LG G7 ThinQ} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 4.8 / 4.9 & 2.9 / 2.8 & 897.01 / 728.92 (812.96) & 33.70$^\circ$C / 28.60$^\circ$C \\
+ &  & Staggered Batch & 5.3 / 5.1 & 3.0 / 3.0 & 4458.50 / 4339.71 (4399.10) & 37.70$^\circ$C / 36.80$^\circ$C \\
+ &  & Continuous Batch & 3.8 / 4.5 & 2.5 / 2.7 & 4522.88 / 4603.91 (4563.40) & 51.60$^\circ$C / 40.70$^\circ$C  \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 4.2 / 4.3 & 1.5 / 1.4 & 2645.79 / 2578.10 (2611.94) & 41.40$^\circ$C / 38.80$^\circ$C \\
+ &  & Staggered Batch & 4.1 / 4.0 & 1.1 / 1.0 & 26606.45 / 26976.02 (26791.24) & 51.60$^\circ$C / 49.20$^\circ$C  \\
+ &  & Continuous Batch & 3.6 / 4.0 & 1.3 / 1.1 & 18921.40 / 21159.58 (20040.49) & 51.60$^\circ$C / 48.80$^\circ$C  \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 4.9 / 5.1 & 3.2 / 3.2 & 588.12 / 718.27 (653.19) & 31.90$^\circ$C / 32.50$^\circ$C \\
+ &  & Staggered Batch & 5.1 / 4.9 & 3.0 / 3.0 & 4352.57 / 5348.41 (4850.49) & 42.50$^\circ$C / 36.80$^\circ$C  \\
+ &  & Continuous Batch & 5.0 / 4.0 & 2.8 / 2.6 & 5384.31 / 5285.86 (5335.09) & 43.00$^\circ$C / 41.60$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 6.1 & 0.4 & 2936.68 & 38.40$^\circ$C \\
+& & Staggered Batch & 5.4 & 0.4 & 11176.11 & 44.60$^\circ$C  \\
+& & Continuous Batch & 4.7 & 0.4 & 23556.27 & 52.20$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 15.1 & 8.9 & 312.23 & 35.30$^\circ$C \\
+& & Staggered Batch & 12.5 & 8.7 & 1148.51 & 38.50$^\circ$C  \\
+& & Continuous Batch & 12.5 & 8.7 & 1371.88 & 33.60$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 12.5 & 6.5 & 248.73 & 37.70$^\circ$C \\
+& & Staggered Batch & 12.9 & 7.0 & 1597.62 & 33.70$^\circ$C  \\
+& & Continuous Batch & 12.0 & 6.1 & 1648.03 & 41.00$^\circ$C \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\clearpage
+
+% ==============================================================================
+% TABLE S-X: AlpacaEval Benchmark (Part 2)
+% ==============================================================================
+\begin{table*}[p]
+\centering
+\caption{AlpacaEval Benchmark Telemetry (Part 2: Moto G Play, Samsung Galaxy S8, onn. 4K Plus; 3B Models Report $n=2$ Trials as Trial 1 / Trial 2 [Mean for Energy])}
+\label{tab:alpaca_appendix_part2}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} l l l c c c c @{}}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Benchmark} &
+\shortstack{\textbf{Ingest}\\\textbf{(t/s)}} & \shortstack{\textbf{Gen}\\\textbf{(t/s)}} & \shortstack{\textbf{Inference Energy}\\\textbf{Above Idle (J)}} & \shortstack{\textbf{Peak Battery}\\\textbf{Temp. ($^\circ$C)}} \\
+\midrule
+
+% --- Moto G Play ---
+\textbf{Moto G Play} & Llama 3.2 3B Instruct & Single-Fire & 5.3 / 5.3 & 3.5 / 3.4 & 493.63 / 554.30 (523.96) & 28.00 / 23.00 \\
+\textbf{(2024)} & ($n=2$) & Staggered Batch & 5.4 / 4.2 & 3.4 / 2.5 & 2919.50 / 3528.42 (3223.96) & 28.00 / 29.00  \\
+ &  & Continuous Batch & 4.1 / 4.7 & 2.4 / 2.8 & 3094.86 / 3144.80 (3119.83) & 38.00 / 28.00  \\
+\addlinespace
+ & Ministral 3 3B Instruct & Single-Fire & 4.9 / 3.9 & 2.5 / 2.0 & 1461.06 / 1679.90 (1570.48) & 32.00 / 30.00 \\
+ & ($n=2$) & Staggered Batch & 4.3 / 4.6 & 1.6 / 2.2 & 10198.17 / 10447.77 (10322.97) & 39.00 / 33.00  \\
+ &  & Continuous Batch & 4.4 / 4.4 & 1.7 / 2.1 & 9907.55 / 12163.07 (11035.31) & 40.00 / 34.00  \\
+\addlinespace
+ & Qwen 2.5 3B & Single-Fire & 10.8 / 5.7 & 7.1 / 3.7 & 403.93 / 401.68 (402.81) & 28.00 / 28.00 \\
+ & ($n=2$) & Staggered Batch & 5.3 / 3.8 & 3.5 / 2.4 & 3397.26 / 3318.86 (3358.06) & 37.00 / 29.00 \\
+ &  & Continuous Batch & 4.6 / 4.5 & 2.4 / 2.6 & 3950.88 / 3907.68 (3929.28) & 32.00 / 32.00 \\
+\addlinespace
+ & Phi-2 2.7B & Single-Fire & 5.3 & 4.1 & 304.89 & 26.00 \\
+ &  & Staggered Batch & 4.4 & 2.8 & 1735.66 & 32.00  \\
+ &  & Continuous Batch & 4.2 & 2.8 & 2054.89 & 34.00 \\
+\addlinespace
+ & TinyLlama 1.1B & Single-Fire & 10.8 & 7.1 & 214.51 & 34.00 \\
+ &  & Staggered Batch & 11.3 & 7.0 & 1034.13 & 28.00  \\
+ &  & Continuous Batch & 10.8 & 7.0 & 1034.98 & 28.00 \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Single-Fire & 16.3 & 8.5 & 218.88 & 30.00 \\
+ &  & Staggered Batch & 11.0 & 5.5 & 1547.23 & 31.00  \\
+ &  & Continuous Batch & 11.0 & 6.0 & 1076.44 & 31.00 \\
+\midrule
+
+% --- Galaxy S8 ---
+\textbf{Samsung} & Llama 3.2 3B Instruct & Single-Fire & 4.8 / 5.0 & 1.8 / 1.9 & 1354.28 / 1062.61 (1208.44) & 33.40 / 28.40 \\
+\textbf{Galaxy S8} & ($n=2$) & Staggered Batch & 4.9 / 4.9 & 1.9 / 1.9 & 6453.70 / 6357.08 (6405.39) & 36.10 / 36.50  \\
+ &  & Continuous Batch & 4.6 / 4.9 & 2.1 / 1.9 & 3094.86 / 6650.44 (4872.65) & 38.00 / 39.80  \\
+\addlinespace
+ & Ministral 3 3B Instruct & Single-Fire & 4.5 / 4.5 & 1.0 / 1.4 & 4427.97 / 3251.45 (3839.71) & 42.40 / 37.60 \\
+ & ($n=2$) & Staggered Batch & 4.4 / 4.4 & 1.4 / 0.9 & 19193.56 / 30994.87 (25094.22) & 45.50 / 43.70  \\
+ &  & Continuous Batch & 4.2 / 4.3 & 1.5 / 1.2 & 20540.76 / 22800.50 (21670.63) & 47.00 / 45.20  \\
+\addlinespace
+ & Qwen 2.5 3B & Single-Fire & 5.0 / 5.0 & 2.0 / 2.1 & 1065.54 / 828.28 (946.91) & 30.00 / 30.20 \\
+ & ($n=2$) & Staggered Batch & 5.0 / 5.0 & 2.0 / 2.0 & 7322.26 / 7788.52 (7555.39) & 38.00 / 36.90  \\
+ &  & Continuous Batch & 5.0 / 5.0 & 2.4 / 2.0 & 9430.91 / 7026.05 (8228.48) & 44.80 / 41.60 \\
+\addlinespace
+ & Phi-2 2.7B & Single-Fire & 5.3 & 0.4 & 1726.30 & 33.20 \\
+ &  & Continuous Batch & 4.7 & 1.4 & 2925.12 & 37.30 \\
+\addlinespace
+ & TinyLlama 1.1B & Staggered Batch & 14.2 & 6.0 & 2056.21 & 31.80  \\
+ &  & Continuous Batch & 14.2 & 6.0 & 2468.75 & 36.10 \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Staggered Batch & 14.4 & 4.7 & 3508.17 & 37.70  \\
+ &  & Continuous Batch & 12.6 & 5.4 & 2391.79 & 37.80 \\
+\midrule
+
+% --- onn. 4K Plus Streaming ---
+\textbf{onn. 4K Plus} & TinyLlama 1.1B & Single-Fire & 7.6 & 5.1 & 305.19 & -- \\
+\textbf{Streaming} &  & Staggered Batch & 7.8 & 5.4 & 897.21 & --  \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Single-Fire & 7.3 & 4.0 & 296.68 & -- \\
+ &  & Staggered Batch & 7.3 & 4.0 & 1916.68 & --  \\
+ &  & Continuous Batch & 7.8 & 5.3 & 1918.64 & -- \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\clearpage
+
+% ==============================================================================
+% TABLE S-XI: SQuAD 2.0 Benchmark (Part 1)
+% ==============================================================================
+\begin{table*}[p]
+\centering
+\caption{SQuAD 2.0 Benchmark Telemetry: Single-Fire, Staggered Batch, and Continuous Execution (Part 1: OnePlus 7T, Google Pixel 4a, LG G7 ThinQ; 3B Models Report $n=2$ Trials as Trial 1 / Trial 2 [Mean for Energy])}
+\label{tab:squad_performance}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{l l l c c c c}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Benchmark} &
+\textbf{Ingest (t/s)} & \textbf{Gen (t/s)} & \textbf{Energy (J)} & \textbf{Peak Battery Temp.} \\
+\midrule
+
+% --- OnePlus 7T ---
+\textbf{OnePlus 7T} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 32.7 / 34.8 & 11.3 / 11.8 & 59.87 / 67.78 (63.83) & 25.00$^\circ$C / 25.40$^\circ$C \\
+ &  & Staggered Batch & 34.1 / 34.8 & 12.0 / 12.2 & 261.63 / 240.89 (251.26) & 28.90$^\circ$C / 27.40$^\circ$C  \\
+ &  & Continuous Batch & 32.7 / 33.8 & 11.3 / 12.2 & 248.18 / 238.47 (243.32) & 31.60$^\circ$C / 27.40$^\circ$C \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 29.6 / 28.3 & 10.3 / 10.2 & 176.39 / 161.04 (168.71) & 26.50$^\circ$C / 31.60$^\circ$C \\
+ &  & Staggered Batch & 26.2 / 29.6 & 8.7 / 9.5 & 852.35 / 846.36 (849.36) & 31.20$^\circ$C / 29.50$^\circ$C  \\
+ &  & Continuous Batch & 27.4 / 28.6 & 9.0 / 9.5 & 812.62 / 813.41 (813.01) & 35.90$^\circ$C / 31.70$^\circ$C \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 33.0 / 33.3 & 10.7 / 10.9 & 56.27 / 53.47 (54.87) & 32.90$^\circ$C / 31.50$^\circ$C \\
+ &  & Staggered Batch & 34.4 / 35.3 & 11.5 / 11.8 & 261.37 / 271.47 (266.42) & 31.50$^\circ$C / 28.50$^\circ$C  \\
+ &  & Continuous Batch & 34.7 / 34.0 & 11.5 / 11.8 & 271.74 / 263.16 (267.45) & 34.30$^\circ$C / 28.40$^\circ$C \\
+\addlinespace
+& Phi-4 Mini 3.8B & Single-Fire & 25.9 & 8.7 & 64.74 & 35.60$^\circ$C \\
+& & Staggered Batch & 25.0 & 9.0 & 273.22 & 39.80$^\circ$C \\
+& & Continuous Batch & 26.2 & 9.3 & 258.14 & 33.00$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 34.8 & 10.6 & 47.64 & 33.80$^\circ$C \\
+& & Staggered Batch & 33.0 & 10.0 & 229.47 & 39.30$^\circ$C \\
+& & Continuous Batch & 34.4 & 11.8 & 216.16 & 32.90$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 101.1 & 38.2 & 16.03 & 25.20$^\circ$C \\
+& & Staggered Batch & 100.0 & 38.0 & 79.28 & 31.30$^\circ$C \\
+& & Continuous Batch & 91.0 & 33.0 & 90.12 & 35.20$^\circ$C \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 98.9 & 28.6 & 19.79 & 25.10$^\circ$C \\
+& & Staggered Batch & 99.5 & 29.2 & 108.31 & 32.60$^\circ$C \\
+& & Continuous Batch & 95.5 & 29.8 & 100.09 & 31.40$^\circ$C \\
+\addlinespace
+& Llama 3.1 8B & Single-Fire & 12.8 & 5.2 & 155.31 & 32.30$^\circ$C \\
+& & Continuous Batch & 12.0 & 5.0 & 728.92 & 36.90$^\circ$C \\
+\midrule
+
+% --- Pixel 4a ---
+\textbf{Google Pixel 4a} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 15.2 / 15.3 & 5.5 / 5.5 & 85.00 / 84.64 (84.82) & 25.40$^\circ$C / 26.50$^\circ$C \\
+ &  & Staggered Batch & 15.3 / 15.4 & 5.6 / 5.6 & 420.38 / 345.28 (382.83) & 30.20$^\circ$C / 28.70$^\circ$C  \\
+ &  & Continuous Batch & 15.2 / 15.4 & 5.5 / 5.6 & 384.89 / 354.67 (369.78) & 31.00$^\circ$C / 27.70$^\circ$C \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 13.5 / 13.6 & 3.6 / 3.6 & 285.31 / 270.77 (278.04) & 27.40$^\circ$C / 30.80$^\circ$C \\
+ &  & Staggered Batch & 13.7 / 13.8 & 3.4 / 3.5 & 1455.89 / 1438.51 (1447.20) & 32.30$^\circ$C / 32.30$^\circ$C  \\
+ &  & Continuous Batch & 12.6 / 13.8 & 3.4 / 3.6 & 1210.13 / 1289.84 (1249.99) & 36.10$^\circ$C / 32.00$^\circ$C \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 15.3 / 15.5 & 5.0 / 5.0 & 87.51 / 88.05 (87.78) & 32.80$^\circ$C / 30.50$^\circ$C \\
+ &  & Staggered Batch & 15.3 / 15.4 & 5.4 / 5.3 & 404.96 / 367.01 (385.98) & 35.60$^\circ$C / 31.30$^\circ$C  \\
+ &  & Continuous Batch & 15.0 / 15.4 & 5.4 / 5.4 & 408.42 / 391.08 (399.75) & 33.40$^\circ$C / 31.20$^\circ$C \\
+\addlinespace
+& Phi-4 Mini 3.8B & Single-Fire & 13.1 & 4.4 & 101.63 & 35.40$^\circ$C \\
+& & Staggered Batch & 13.0 & 4.5 & 451.61 & 40.10$^\circ$C  \\
+& & Continuous Batch & 13.0 & 4.4 & 434.40 & 31.70$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 15.7 & 4.8 & 80.36 & 34.20$^\circ$C \\
+& & Staggered Batch & 15.7 & 4.8 & 335.90 & 39.10$^\circ$C  \\
+& & Continuous Batch & 15.7 & 5.4 & 332.15 & 32.10$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 42.1 & 17.5 & 26.00 & 25.60$^\circ$C \\
+& & Staggered Batch & 43.0 & 16.9 & 114.69 & 31.00$^\circ$C  \\
+& & Continuous Batch & 42.9 & 16.5 & 132.73 & 29.60$^\circ$C  \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 44.1 & 13.3 & 32.26 & 25.10$^\circ$C \\
+& & Staggered Batch & 43.3 & 13.9 & 169.82 & 33.50$^\circ$C  \\
+& & Continuous Batch & 43.5 & 13.8 & 142.21 & 30.30$^\circ$C \\
+\midrule
+
+% --- LG G7 ---
+\textbf{LG G7 ThinQ} & Llama 3.2 3B Instruct ($n=2$) & Single-Fire & 4.6 / 4.9 & 1.6 / 1.3 & 209.36 / 214.48 (211.92) & 28.50$^\circ$C / 28.90$^\circ$C \\
+ &  & Staggered Batch & 4.9 / 5.0 & 2.1 / 1.4 & 979.45 / 953.38 (966.41) & 34.10$^\circ$C / 32.10$^\circ$C  \\
+ &  & Continuous Batch & 4.5 / 4.5 & 1.6 / 1.4 & 1007.71 / 938.40 (973.06) & 36.80$^\circ$C / 32.30$^\circ$C \\
+\addlinespace
+ & Ministral 3 3B Instruct ($n=2$) & Single-Fire & 4.3 / 5.0 & 0.9 / 0.8 & 774.34 / 688.04 (731.19) & 30.30$^\circ$C / 29.00$^\circ$C \\
+ &  & Staggered Batch & 4.1 / 4.0 & 0.9 / 0.6$^*$ & 3874.46 / 105.63$^*$ & 39.80$^\circ$C / 35.50$^\circ$C  \\
+ &  & Continuous Batch & 5.0 / 3.8 & 2.3 / 0.7 & 3933.26 / 3857.39 (3895.32) & 41.60$^\circ$C / 38.70$^\circ$C \\
+\addlinespace
+ & Qwen 2.5 3B ($n=2$) & Single-Fire & 4.2 / 5.0 & 3.3 / 3.3 & 196.78 / 171.81 (184.30) & 34.70$^\circ$C / 28.50$^\circ$C \\
+ &  & Staggered Batch & 4.3 / 4.8 & 3.5 / 3.5 & 932.02 / 854.66 (893.34) & 33.50$^\circ$C / 33.20$^\circ$C  \\
+ &  & Continuous Batch & 4.0 / 4.6 & 4.0 / 3.6 & 891.61 / 852.28 (871.94) & 36.20$^\circ$C / 32.50$^\circ$C \\
+\addlinespace
+& Phi-2 2.7B & Single-Fire & 5.1 & 1.7 & 201.25 & 34.40$^\circ$C \\
+& & Staggered Batch & 5.5 & 3.5 & 761.71 & 34.40$^\circ$C  \\
+& & Continuous Batch & 5.0 & 2.1 & 792.84 & 35.30$^\circ$C \\
+\addlinespace
+& TinyLlama 1.1B & Single-Fire & 12.6 & 9.2 & 89.84 & 26.90$^\circ$C \\
+& & Staggered Batch & 12.6 & 11.3 & 311.93 & 32.80$^\circ$C  \\
+& & Continuous Batch & 13.1 & 12.1 & 313.34 & 31.50$^\circ$C  \\
+\addlinespace
+& Llama 3.2 1B Instruct & Single-Fire & 12.8 & 9.1 & 65.96 & 25.00$^\circ$C \\
+& & Staggered Batch & 12.6 & 9.5 & 312.06 & 35.30$^\circ$C  \\
+& & Continuous Batch & 13.0 & 10.2 & 299.88 & 30.50$^\circ$C  \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\clearpage
+
+% ==============================================================================
+% TABLE S-XII: SQuAD 2.0 Benchmark (Part 2)
+% ==============================================================================
+\begin{table*}[p]
+\centering
+\caption{SQuAD 2.0 Benchmark Telemetry (Part 2: Moto G Play, Samsung Galaxy S8, onn. 4K Plus; 3B Models Report $n=2$ Trials as Trial 1 / Trial 2 [Mean for Energy])}
+\label{tab:squad_performance_part2}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} l l l c c c c @{}}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Benchmark} &
+\shortstack{\textbf{Ingest}\\\textbf{(t/s)}} & \shortstack{\textbf{Gen}\\\textbf{(t/s)}} & \shortstack{\textbf{Energy}\\\textbf{(J)}} & \shortstack{\textbf{Peak Battery}\\\textbf{Temp. ($^\circ$C)}} \\
+\midrule
+
+% --- Moto G Play ---
+\textbf{Moto G Play} & Llama 3.2 3B Instruct & Single-Fire & 4.6 / 5.4 & 2.6 / 4.1 & 135.15 / 122.02 (128.59) & 23.00 / 27.00 \\
+\textbf{(2024)} & ($n=2$) & Staggered Batch & 3.7 / 4.0 & 2.9 / 3.4 & 617.92 / 559.03 (588.47) & 31.00 / 28.00  \\
+ &  & Continuous Batch & 4.0 / 3.9 & 3.3 / 3.2 & 622.80 / 579.09 (600.94) & 32.00 / 27.00  \\
+\addlinespace
+ & Ministral 3 3B Instruct & Single-Fire & 4.9 / 4.8 & 3.5 / 3.3 & 537.52 / 511.88 (524.70) & 26.00 / 29.00 \\
+ & ($n=2$) & Staggered Batch & 3.0 / 3.3 & 2.0 / 2.0 & 2911.88 / 2782.76 (2847.32) & 33.00 / 29.00  \\
+ &  & Continuous Batch & 4.0 / 3.2 & 2.1 / 1.6 & 2847.54 / 2702.36 (2774.95) & 32.00 / 30.00 \\
+\addlinespace
+ & Qwen 2.5 3B & Single-Fire & 5.6 / 3.9 & 4.2 / 2.8 & 125.97 / 125.25 (125.61) & 33.00 / 27.00 \\
+ & ($n=2$) & Staggered Batch & 3.8 / 3.8 & 3.1 / 2.8 & 616.06 / 568.21 (592.13) & 35.00 / 28.00  \\
+ &  & Continuous Batch & 3.8 / 3.8 & 2.4 / 3.0 & 649.16 / 573.90 (611.53) & 31.00 / 27.00 \\
+\addlinespace
+ & Phi-2 2.7B & Single-Fire & 5.9 & 4.6 & 111.55 & 31.00 \\
+ &  & Staggered Batch & 5.9 & 4.6 & 507.35 & 30.00 \\
+ &  & Continuous Batch & 15.7 & 5.4 & 515.27 & 30.00 \\
+\addlinespace
+ & TinyLlama 1.1B & Single-Fire & 10.9 & 6.3 & 61.65 & 29.00 \\
+ &  & Staggered Batch & 11.9 & 10.3 & 219.88 & 31.00  \\
+ &  & Continuous Batch & 10.9 & 9.6 & 229.25 & 30.00  \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Single-Fire & 16.2 & 11.2 & 43.23 & 25.00 \\
+ &  & Staggered Batch & 11.0 & 7.4 & 209.85 & 34.00  \\
+ &  & Continuous Batch & 11.9 & 9.0 & 206.44 & 29.00 \\
+\midrule
+
+% --- Galaxy S8 ---
+\textbf{Samsung} & Llama 3.2 3B Instruct & Single-Fire & -- / 5.0 & -- / 2.2 & -- / 205.04 & -- / 29.20 \\
+\textbf{Galaxy S8} & ($n=2$) & Staggered Batch & 5.0 / 5.0 & 2.3 / 2.3 & 1020.47 / 932.19 (976.33) & 32.60 / 30.70  \\
+ &  & Continuous Batch & 5.0 / 5.0 & 2.3 / 2.3 & 877.59 / 952.46 (915.03) & 31.70 / 32.40  \\
+\addlinespace
+ & Ministral 3 3B Instruct & Single-Fire & 4.5 / 4.1 & 1.7 / 0.3$^*$ & 876.64 / 4028.39$^*$ & 29.60 / 27.20 \\
+ & ($n=2$) & Staggered Batch & 4.4 / 4.5 & 1.9 / 1.3 & 4118.55 / 4900.75 (4509.65) & 39.70 / 36.90  \\
+ &  & Continuous Batch & -- / 4.4 & -- / 1.4 & -- / 4366.20 & -- / 38.90 \\
+\addlinespace
+ & Qwen 2.5 3B & Single-Fire & -- / 5.0 & -- / 2.3 & -- / 183.74 & -- / 23.40 \\
+ & ($n=2$) & Staggered Batch & 5.0 / 5.1 & 2.4 / 2.4 & 928.34 / 898.17 (913.26) & 33.30 / 29.60  \\
+ &  & Continuous Batch & -- / 5.0 & -- / 2.4 & -- / 942.15 & -- / 31.90 \\
+\addlinespace
+ & Phi-2 2.7B & Continuous Batch & 5.5 & 2.7 & 650.92 & 33.10  \\
+\midrule
+
+% --- onn. 4K Plus Streaming ---
+\textbf{onn. 4K Plus} & TinyLlama 1.1B & Single-Fire & 7.8 & 5.3 & 81.58 & -- \\
+\textbf{Streaming} &  & Staggered Batch & 7.6 & 7.1 & 305.18 & --  \\
+ &  & Continuous Batch & 7.7 & 6.8 & 300.92 & --  \\
+\addlinespace
+ & Llama 3.2 1B Instruct & Single-Fire & 7.3 & 4.0 & -- & -- \\
+ &  & Staggered Batch & 7.6 & 4.7 & 316.55 & --  \\
+ &  & Continuous Batch & 7.1 & 3.2 & 352.16 & --  \\
+\bottomrule
+\end{tabular*}
+
+\vspace{4pt}
+\parbox{\textwidth}{%
+\footnotesize
+\textit{Note:} For 3B models ($n=2$), entries denote Trial 1 / Trial 2, with the two-trial mean in parentheses for Energy (J) when both trials completed normally. $^*$In Trial 2, LG G7 \texttt{squad\_3} (Ministral 3 3B Staggered) terminated after 2/5 prompts due to a temporary file collision (105.63\,J), and Samsung Galaxy S8 \texttt{squad\_6} (Ministral 3 3B Single-Fire) entered Android Doze CPU suspend across 3,121\,s elapsed time (4,028.39\,J; 523.79\,J during the initial 95\,s active inference window).
+}
+\end{table*}
+
+\clearpage
+
+\begin{thebibliography}{00}
+\bibitem{tc66manual}
+Hangzhou Ruideng Technologies Co., Ltd.,
+``Instructions for Type-C Tester with Full Colour Display,''
+Version TC66/TC66C, June 5, 2020.
+[Online]. Available: \url{https://www.rcscomponents.kiev.ua/datasheets/tc66_66c-info.pdf}
+
+\bibitem{ti_bq27541}
+Texas Instruments, ``bq27541 Single-Cell Li-Ion Battery Fuel Gauge,'' Datasheet SLUS861, Dec. 2008, pp. 2, 5, 8--9, 13--14. [Online]. Available: \url{https://media.digikey.com/pdf/Data%20Sheets/Texas%20Instruments%20PDFs/BQ27541.pdf}
+
+\bibitem{ti_slua640b}
+Texas Instruments, ``Host System Calibration Method for bq27541-G1,'' Application Report SLUA640B, pp. 1--14. [Online]. Available: \url{https://www.ti.com/lit/pdf/slua640}
+
+\bibitem{cw2217_ds}
+Cellwise Microelectronics, ``CW2217BAAD Ultra-Compact, High Accuracy Fuel Gauge,'' Preliminary Datasheet CW2217BAAD-DS V0.1, Dec. 15, 2021, pp. 1--2, 5, 7--10, 13, 15, 19--20. [Online]. Available: \url{https://uploadcdn.oneyac.com/attachments/files/brand_pdf/cellwise/06/EB/2022040752158413.pdf}
+
+\bibitem{hkj_tc66}
+H.~K. Jensen (HKJ), ``Test/Review of RD Tech USB Meter TC66C,'' \emph{Lygte-Info.dk}. [Online]. Available: \url{https://lygte-info.dk/review/USBmeter%20RD%20Tech%20USB%20Meter%20TC66C%20UK.html}
+
+\bibitem{sigrok_tc66}
+sigrok Project, ``RDTech TC66C,'' \emph{sigrok Wiki}. [Online]. Available: \url{https://sigrok.org/wiki/RDTech_TC66C}
+
+\bibitem{oneplus_sm8150}
+OnePlus Open Source, ``\texttt{OnePlusOSS/android\_kernel\_oneplus\_sm8150},'' GitHub Repository. [Online]. Available: \url{https://github.com/OnePlusOSS/android_kernel_oneplus_sm8150}
+
+\bibitem{lineage_sm8150}
+LineageOS, ``\texttt{LineageOS/android\_kernel\_oneplus\_sm8150},'' GitHub Repository. [Online]. Available: \url{https://github.com/LineageOS/android_kernel_oneplus_sm8150}
+
+\bibitem{aosp_sunfish}
+Google Android Open Source Project (AOSP), ``\texttt{kernel/msm}, branch \texttt{android-msm-sunfish-4.14-android13-qpr3}.'' [Online]. Available: \url{https://android.googlesource.com/kernel/msm/+/refs/heads/android-msm-sunfish-4.14-android13-qpr3}
+
+\bibitem{lineage_sunfish}
+LineageOS, ``\texttt{LineageOS/android\_kernel\_google\_msm-4.14},'' GitHub Repository. [Online]. Available: \url{https://github.com/LineageOS/android_kernel_google_msm-4.14}
+
+\bibitem{qcom_fg_gen3}
+Google AOSP / Qualcomm, ``\texttt{drivers/power/supply/qcom/qpnp-fg-gen3.c},'' \texttt{kernel/msm} (\texttt{android-msm-orbital-4.9-pie-wear-dr}). [Online]. Available: \url{https://android.googlesource.com/kernel/msm/+/refs/heads/android-msm-orbital-4.9-pie-wear-dr/drivers/power/supply/qcom/qpnp-fg-gen3.c}
+
+\bibitem{qcom_smb2}
+Google AOSP / Qualcomm, ``\texttt{drivers/power/supply/qcom/qpnp-smb2.c},'' \texttt{kernel/msm} (\texttt{android-msm-wahoo-4.4-android11}). [Online]. Available: \url{https://android.googlesource.com/kernel/msm/+/refs/heads/android-msm-wahoo-4.4-android11/drivers/power/supply/qcom/qpnp-smb2.c}
+
+\bibitem{lineage_judyln}
+LineageOS, ``\texttt{LineageOS/android\_kernel\_lge\_sdm845},'' GitHub Repository (branch \texttt{lineage-22.2}). [Online]. Available: \url{https://github.com/LineageOS/android_kernel_lge_sdm845}
+
+\bibitem{ewisetech_s8}
+eWiseTech, ``Samsung Galaxy S8 (Exynos 8895) Hardware Teardown,'' \emph{LCSC Electronics Info}, June 30, 2017. [Online]. Available: \url{https://www.szlcsc.com/info/1291.html}
+
+\bibitem{exynos8895_kernel}
+Exynos8895 Maintainers, ``\texttt{exynos8895/android\_kernel\_samsung\_universal8895},'' GitHub Repository. [Online]. Available: \url{https://github.com/exynos8895/android_kernel_samsung_universal8895}
+
+\bibitem{moto_modules}
+Motorola Mobility LLC, ``\texttt{MotorolaMobilityLLC/motorola-kernel-modules},'' GitHub Repository. [Online]. Available: \url{https://github.com/MotorolaMobilityLLC/motorola-kernel-modules}
+
+\bibitem{deviceinfohw_fogona}
+DeviceInfoHW, ``moto g play - 2024 (\texttt{fogona\_g}, \texttt{sm6225}) Hardware Specification,'' \emph{DeviceInfoHW.ru}. [Online]. Available: \url{https://www.deviceinfohw.ru/devices/item.php?item=126683}
+
+\bibitem{aosp_gki_515}
+Google AOSP, ``Android 14-5.15 GKI Release Builds (\texttt{android14-5.15-2026-01\_r1}),'' Jan. 12, 2026. [Online]. Available: \url{https://source.android.com/docs/core/architecture/kernel/gki-android14-5_15-release-builds}
+
+\bibitem{aosp_batteryless}
+Google AOSP, ``Support Batteryless Devices,'' \emph{Android Open Source Project Documentation}. [Online]. Available: \url{https://source.android.com/docs/core/power/batteryless}
+
+\bibitem{edn_onn}
+B.~Dipert, ``Inside Walmart's onn. 4K Plus: A Streaming Device With a Hidden Bonus,'' \emph{EDN Magazine}, Oct. 13, 2025. [Online]. Available: \url{https://www.edn.com/inside-walmarts-onn-4k-plus-a-streaming-device-with-a-hidden-bonus/}
+\end{thebibliography}
+
+\end{document}
